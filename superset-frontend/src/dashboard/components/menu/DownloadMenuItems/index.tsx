@@ -21,7 +21,7 @@ import { FeatureFlag, isFeatureEnabled, logging, t } from '@superset-ui/core';
 import { MenuItem } from '@superset-ui/core/components/Menu';
 import { useDownloadScreenshot } from 'src/dashboard/hooks/useDownloadScreenshot';
 import { MenuKeys } from 'src/dashboard/types';
-import downloadAsPdf from 'src/utils/downloadAsPdf';
+import downloadDashboardAsProfessionalPdf from 'src/utils/downloadDashboardAsProfessionalPdf';
 import downloadAsImage from 'src/utils/downloadAsImage';
 import {
   LOG_ACTIONS_DASHBOARD_DOWNLOAD_AS_PDF,
@@ -38,6 +38,10 @@ export interface UseDownloadMenuItemsProps {
   dashboardId: number;
   title: string;
   disabled?: boolean;
+  chartIds?: number[];
+  customPdfFields?: Record<string, string>;
+  printedBy?: string;
+  clientLogo?: string;
 }
 
 export const useDownloadMenuItems = (
@@ -51,6 +55,10 @@ export const useDownloadMenuItems = (
     dashboardTitle,
     disabled,
     title,
+    chartIds,
+    customPdfFields,
+    printedBy,
+    clientLogo,
   } = props;
 
   const { addDangerToast } = useToasts();
@@ -64,7 +72,17 @@ export const useDownloadMenuItems = (
 
   const onDownloadPdf = async (e: SyntheticEvent) => {
     try {
-      downloadAsPdf(SCREENSHOT_NODE_SELECTOR, dashboardTitle, true)(e);
+      // Use professional PDF generator with header and logos
+      await downloadDashboardAsProfessionalPdf(
+        {
+          dashboardTitle,
+          generatedDate: new Date(),
+          customFields: customPdfFields,
+          printedBy,
+          clientLogo,
+        },
+        chartIds,
+      );
     } catch (error) {
       logging.error(error);
       addDangerToast(t('Sorry, something went wrong. Try again later.'));
