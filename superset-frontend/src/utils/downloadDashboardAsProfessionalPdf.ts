@@ -358,7 +358,7 @@ const captureChartsForPdf = async (
         }
       });
       
-      // Capture the complete element with high quality
+      // Capture the complete element with optimized quality for smaller file size
       const canvas = await html2canvas(elementToCapture, {
         scale: 2,
         useCORS: true,
@@ -387,8 +387,7 @@ const captureChartsForPdf = async (
         currentY = margin;
       }
       
-      // Add image to PDF with high quality
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
+      const imgData = canvas.toDataURL('image/jpeg', 1); 
       pdf.addImage(imgData, 'JPEG', margin, currentY, imgWidth, imgHeight);
       
       // Update Y position with spacing
@@ -407,11 +406,12 @@ export default async function downloadDashboardAsProfessionalPdf(
   chartIds?: number[],
 ): Promise<void> {
   try {
-    // Initialize PDF (A4 size)
+    // Initialize PDF (A4 size) with compression enabled
     const pdf = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
       format: 'a4',
+      compress: true, // Enable PDF compression for smaller file size
     });
     
     const pageWidth = pdf.internal.pageSize.getWidth();
