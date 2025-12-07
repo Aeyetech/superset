@@ -42,6 +42,11 @@
           color: #fff;
         }
       }
+
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
     </style>
 
     {% block head_css %}
@@ -88,7 +93,7 @@
     {% block body %}
       <div id="app" data-bootstrap="{{ bootstrap_data }}">
         {% set tokens = theme_tokens | default({}) %}
-        {% set spinner_style = "width: 70px; height: auto; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);" %}
+        {% set spinner_style = "width: 70px; height: 70px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);" %}
 
         {% if spinner_svg %}
           <!-- Inline SVG: Either custom theme SVG or default spinner -->
@@ -103,6 +108,11 @@
             aria-label="Loading"
             style="{{ spinner_style }}"
           />
+        {% else %}
+          <!-- Default circular loading spinner -->
+          <div style="{{ spinner_style }}">
+            <div style="width: 70px; height: 70px; border: 4px solid rgba(25, 133, 160, 0.3); border-top: 4px solid #1985a0; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+          </div>
         {% endif %}
       </div>
     {% endblock %}

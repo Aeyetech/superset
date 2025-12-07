@@ -26,12 +26,15 @@ import {
   Input,
   Typography,
   Icons,
+  Image,
 } from '@superset-ui/core/components';
 import { useState, useEffect, useMemo } from 'react';
 import { capitalize } from 'lodash/fp';
 import { addDangerToast } from 'src/components/MessageToasts/actions';
 import { useDispatch } from 'react-redux';
 import getBootstrapData from 'src/utils/getBootstrapData';
+import cibLogo from 'src/assets/images/cib-logo.png';
+import backgroundImage from 'src/assets/images/background_superset.png';
 
 type OAuthProvider = {
   name: string;
@@ -57,15 +60,75 @@ enum AuthType {
   AuthOauth = 4,
 }
 
+const StyledLoginContainer = styled(Flex)`
+  ${({ theme }) => css`
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+    background-image: url(${backgroundImage});
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 0;
+    }
+  `}
+`;
+
 const StyledCard = styled(Card)`
   ${({ theme }) => css`
-    max-width: 400px;
+    max-width: 420px;
     width: 100%;
-    margin-top: ${theme.marginXL}px;
+    margin: ${theme.marginXL}px;
     color: ${theme.colorBgContainer};
     background: ${theme.colorBgBase};
+    border-radius: ${theme.borderRadius}px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3),
+                0 2px 8px rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    position: relative;
+    z-index: 1;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35),
+                  0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+    
+    .ant-card-head {
+      border-bottom: 1px solid ${theme.colorBorderSecondary};
+      padding: ${theme.paddingLG}px ${theme.paddingXL}px;
+    }
+    
+    .ant-card-head-title {
+      font-size: ${theme.fontSize}px;
+      font-weight: ${theme.fontWeightStrong};
+      color: ${theme.colorText};
+      text-align: center;
+    }
+    
+    .ant-card-body {
+      padding: ${theme.paddingXL}px;
+    }
+    
     .ant-form-item-label label {
       color: ${theme.colorPrimary};
+      font-weight: ${theme.fontWeightStrong};
     }
   `}
 `;
@@ -73,6 +136,25 @@ const StyledCard = styled(Card)`
 const StyledLabel = styled(Typography.Text)`
   ${({ theme }) => css`
     font-size: ${theme.fontSizeSM}px;
+  `}
+`;
+
+const StyledLogoContainer = styled(Flex)`
+  ${({ theme }) => css`
+    margin-bottom: ${theme.marginXL}px;
+    padding: ${theme.paddingMD}px;
+    justify-content: center;
+    align-items: center;
+    background: transparent;
+  `}
+`;
+
+const StyledLogo = styled(Image)`
+  ${({ theme }) => css`
+    max-width: 220px;
+    max-height: 90px;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.2));
   `}
 `;
 
@@ -107,6 +189,14 @@ export default function Login() {
   const providers: Provider[] = bootstrapData.common.conf.AUTH_PROVIDERS;
   const authRegistration: boolean =
     bootstrapData.common.conf.AUTH_USER_REGISTRATION;
+
+  // Prevent body scrolling on login page
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, []);
 
   // TODO: This is a temporary solution for showing login errors after form submission.
   // Should be replaced with proper SPA-style authentication (JSON API with error responses)
@@ -150,16 +240,20 @@ export default function Login() {
   };
 
   return (
-    <Flex
+    <StyledLoginContainer
       justify="center"
       align="center"
       data-test="login-form"
-      css={css`
-        width: 100%;
-        height: calc(100vh - 200px);
-      `}
     >
-      <StyledCard title={t('Sign in')} padded>
+      <StyledCard title={t('Command & Control Center - Ai Powered')} padded>
+        <StyledLogoContainer>
+          <StyledLogo
+            src={cibLogo}
+            alt="CIB Logo"
+            preview={false}
+            data-test="cib-logo"
+          />
+        </StyledLogoContainer>
         {authType === AuthType.AuthOID && (
           <Flex justify="center" vertical gap="middle">
             <Form layout="vertical" requiredMark="optional" form={form}>
@@ -198,10 +292,7 @@ export default function Login() {
         )}
 
         {(authType === AuthType.AuthDB || authType === AuthType.AuthLDAP) && (
-          <Flex justify="center" vertical gap="middle">
-            <Typography.Text type="secondary">
-              {t('Enter your login and password below:')}
-            </Typography.Text>
+          <Flex justify="center" vertical gap="large">
             <Form
               layout="vertical"
               requiredMark="optional"
@@ -264,6 +355,6 @@ export default function Login() {
           </Flex>
         )}
       </StyledCard>
-    </Flex>
+    </StyledLoginContainer>
   );
 }
