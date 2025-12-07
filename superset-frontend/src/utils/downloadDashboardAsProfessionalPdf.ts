@@ -30,6 +30,7 @@ export interface PdfMetadata {
   customFields?: Record<string, string>;
   printedBy?: string;
   clientLogo?: string;
+  appliedFilters?: Record<string, string>;
 }
 
 /**
@@ -79,8 +80,8 @@ const addPdfHeader = async (
     const aeyeLogoData = await loadImageAsDataUrl(aeyeLogo);
     
     // AEye Tech logo with original aspect ratio (not stretched) - icon size
-    const aeyeLogoHeight = 8;
-    const aeyeLogoWidth = 8; // Original aspect ratio
+    const aeyeLogoHeight = 12;
+    const aeyeLogoWidth = 12; // Original aspect ratio
     
     // Add aeye logo as small icon
     pdf.addImage(aeyeLogoData, 'PNG', margin, currentY, aeyeLogoWidth, aeyeLogoHeight);
@@ -89,9 +90,9 @@ const addPdfHeader = async (
     const clientLogoPath = metadata.clientLogo || cibLogo;
     const clientLogoData = await loadImageAsDataUrl(clientLogoPath);
     
-    const clientLogoHeight = 8;
-    const clientLogoWidth = 14;
-    const logoSpacing = 3;
+    const clientLogoHeight = 12;
+    const clientLogoWidth = 30;
+    const logoSpacing = 4;
     
     pdf.addImage(
       clientLogoData,
@@ -123,7 +124,8 @@ const addPdfHeader = async (
     currentY += 6;
   });
   
-  currentY = Math.max(currentY, startY + 10);
+  // Ensure we move past the logos (12mm height + some spacing)
+  currentY = Math.max(currentY, startY + 14);
   
   // Single light horizontal separator line
   pdf.setLineWidth(0.3);
@@ -165,6 +167,101 @@ const addPdfHeader = async (
   pdf.text(metadata.printedBy || 'System', valueX, currentY);
   currentY += 5.5;
   
+  // Applied Filters section in 2-column grid layout
+  if (metadata.appliedFilters && Object.keys(metadata.appliedFilters).length > 0) {
+    currentY += 3; // Add spacing before filters section
+    
+    const filterEntries = Object.entries(metadata.appliedFilters);
+    const columnWidth = (pageWidth - 2 * margin - 10) / 2; // Divide available width by 2 with spacing
+    const leftColumnX = margin;
+    const rightColumnX = margin + columnWidth + 10;
+    
+    let leftColumnY = currentY;
+    let rightColumnY = currentY;
+    
+    filterEntries.forEach(([filterName, filterValue], index) => {
+      const isLeftColumn = index % 2 === 0;
+      const xPos = isLeftColumn ? leftColumnX : rightColumnX;
+      let yPos = isLeftColumn ? leftColumnY : rightColumnY;
+      
+      pdf.setFontSize(7);
+      
+      // Format the filter value if it's a date
+      let formattedValue = filterValue;
+      
+      // Check if value looks like a date string (DATEADD, ISO date, etc.)
+      if (formattedValue.includes('DATEADD') || formattedValue.includes('DATETIME')) {
+        // Extract readable date format from DATEADD expressions
+        const dateAddMatch = formattedValue.match(/DATEADD\(DATETIME\("(?:today|now)"\),?\s*(-?\d+),\s*day\)/i);
+        if (dateAddMatch) {
+          const days = parseInt(dateAddMatch[1], 10);
+          const startDate = new Date();
+          startDate.setDate(startDate.getDate() + days);
+          
+          const endDate = new Date();
+          
+          const formatDate = (date: Date) => {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+          };
+          
+          formattedValue = `${formatDate(startDate)} : ${formatDate(endDate)}`;
+        } else if (formattedValue.match(/DATETIME\("(?:today|now)"\)/i)) {
+          // Just "now" or "today" without DATEADD
+          const today = new Date();
+          const year = today.getFullYear();
+          const month = String(today.getMonth() + 1).padStart(2, '0');
+          const day = String(today.getDate()).padStart(2, '0');
+          formattedValue = `${year}-${month}-${day}`;
+        }
+      } else if (formattedValue.match(/^\d{4}-\d{2}-\d{2}/)) {
+        // Already in YYYY-MM-DD format or similar, keep as is
+        formattedValue = filterValue;
+      }
+      
+      // Combine filter name and value on the same line
+      pdf.setFont('helvetica', 'bold');
+      const filterLabel = `${filterName}: `;
+      const labelWidth = pdf.getTextWidth(filterLabel);
+      
+      pdf.text(filterLabel, xPos, yPos);
+      
+      pdf.setFont('helvetica', 'normal');
+      
+      // Calculate remaining width for the value
+      const valueMaxWidth = columnWidth - labelWidth - 2;
+      
+      // Split filter value if too long to fit on same line
+      const filterValueLines = pdf.splitTextToSize(formattedValue, valueMaxWidth);
+      
+      // First line goes on the same line as the label
+      pdf.text(filterValueLines[0], xPos + labelWidth, yPos);
+      yPos += 5;
+      
+      // Remaining lines go below, indented slightly
+      for (let i = 1; i < filterValueLines.length; i++) {
+        pdf.text(filterValueLines[i], xPos + 2, yPos);
+        yPos += 5;
+      }
+      
+      // Add spacing between filter items
+      yPos += 2;
+      
+      // Update column Y position
+      if (isLeftColumn) {
+        leftColumnY = yPos;
+      } else {
+        rightColumnY = yPos;
+      }
+    });
+    
+    // Move to the maximum Y position from both columns
+    currentY = Math.max(leftColumnY, rightColumnY);
+    currentY += 2; // Add spacing after filters
+  }
+  
   // Custom fields in official document format
   if (metadata.customFields && Object.keys(metadata.customFields).length > 0) {
     Object.entries(metadata.customFields).forEach(([key, value]) => {
@@ -184,14 +281,14 @@ const addPdfHeader = async (
     });
   }
   
-  currentY += 2;
+  currentY += 0.5;
   
   // Single light bottom separator line
   pdf.setLineWidth(0.3);
   pdf.setDrawColor(180, 180, 180);
   pdf.line(margin, currentY, pageWidth - margin, currentY);
   
-  currentY += 8;
+  currentY += 1;
   
   return currentY - margin;
 };
@@ -356,7 +453,7 @@ export default async function downloadDashboardAsProfessionalPdf(
     await captureChartsForPdf(
       pdf,
       chartSelectors,
-      margin + headerHeight + 10,
+      margin + headerHeight + 4,
       pageWidth,
       pageHeight,
       margin,

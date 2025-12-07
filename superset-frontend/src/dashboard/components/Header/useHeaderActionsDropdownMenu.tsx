@@ -21,6 +21,7 @@ import { useSelector } from 'react-redux';
 import { useHistory } from 'react-router-dom';
 import { Menu, MenuItem } from '@superset-ui/core/components/Menu';
 import { t } from '@superset-ui/core';
+import { NativeFilterType } from '@superset-ui/core/query/types/Dashboard';
 import { isEmpty } from 'lodash';
 import { URL_PARAMS } from 'src/constants';
 import { useShareMenuItems } from 'src/dashboard/components/menu/ShareMenuItems';
@@ -135,6 +136,98 @@ export const useHeaderActionsMenu = ({
       ? `Exporting ${chartIds.length} charts from active tab(s) as Excel...`
       : `Exporting ${chartIds.length} charts as Excel...`;
     addSuccessToast(exportMessage);
+
+    // Helper function to format time range to readable format
+    const formatTimeRange = (timeRangeValue: string): string => {
+      // Handle "Last N days/weeks/months/years" patterns
+      const lastNMatch = timeRangeValue.match(/Last\s+(\d+)\s+(day|week|month|year)s?/i);
+      if (lastNMatch) {
+        return `Last_${lastNMatch[1]}_${lastNMatch[2]}s`;
+      }
+      
+      // Handle "DATEADD(DATETIME("now"), -N, day)" pattern
+      const dateAddMatch = timeRangeValue.match(/DATEADD[^,]*,\s*(-?\d+),\s*(day|week|month|year)/i);
+      if (dateAddMatch) {
+        const amount = Math.abs(parseInt(dateAddMatch[1], 10));
+        const unit = dateAddMatch[2];
+        return `Last_${amount}_${unit}s`;
+      }
+      
+      // Handle specific date range patterns like "2024-01-01 : 2024-01-31"
+      const dateRangeMatch = timeRangeValue.match(/(\d{4}-\d{2}-\d{2})\s*:\s*(\d{4}-\d{2}-\d{2})/);
+      if (dateRangeMatch) {
+        return `${dateRangeMatch[1]}_to_${dateRangeMatch[2]}`;
+      }
+      
+      // Handle common presets
+      const presets: Record<string, string> = {
+        'today': 'Today',
+        'yesterday': 'Yesterday',
+        'this week': 'This_Week',
+        'this month': 'This_Month',
+        'this year': 'This_Year',
+        'last week': 'Last_Week',
+        'last month': 'Last_Month',
+        'last year': 'Last_Year',
+      };
+      
+      const lowerValue = timeRangeValue.toLowerCase();
+      for (const [key, value] of Object.entries(presets)) {
+        if (lowerValue.includes(key)) {
+          return value;
+        }
+      }
+      
+      // Fallback: sanitize the original value
+      return timeRangeValue.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+    };
+
+    // Extract Branch Name and Time Range filter values
+    let branchNameFilter = '';
+    let timeRangeFilter = '';
+    
+    if (nativeFilters && dataMask) {
+      Object.entries(nativeFilters).forEach(([filterId, filter]) => {
+        if (!filter || !filter.name || filter.type !== NativeFilterType.NativeFilter) {
+          return;
+        }
+        
+        const filterDataMask = dataMask[filterId];
+        if (!filterDataMask?.filterState) {
+          return;
+        }
+        
+        const filterState = filterDataMask.filterState;
+        if (filterState.value === undefined || filterState.value === null) {
+          return;
+        }
+        
+        // Check for Branch Name filter (case-insensitive)
+        if (filter.name.toLowerCase().includes('branch')) {
+          if (Array.isArray(filterState.value)) {
+            branchNameFilter = filterState.value
+              .filter(val => val !== null && val !== undefined)
+              .join(', ');
+          } else if (typeof filterState.value === 'string') {
+            branchNameFilter = filterState.value;
+          }
+        }
+        
+        // Check for Time Range filter (case-insensitive)
+        if (filter.name.toLowerCase().includes('time') || filter.name.toLowerCase().includes('date')) {
+          let rawTimeValue = '';
+          if (typeof filterState.value === 'object' && filterState.value.value) {
+            rawTimeValue = filterState.value.value;
+          } else if (typeof filterState.value === 'string') {
+            rawTimeValue = filterState.value;
+          }
+          
+          if (rawTimeValue) {
+            timeRangeFilter = formatTimeRange(rawTimeValue);
+          }
+        }
+      });
+    }
 
     // Run exports in background without blocking UI
     const runExports = async () => {
@@ -262,9 +355,13 @@ export const useHeaderActionsMenu = ({
               throw new Error('Received empty response');
             }
             
-            // Add to ZIP with chart name
+            // Add to ZIP with chart name including filters
             const chartName = slice.slice_name || `chart_${chartId}`;
-            const fileName = `${chartName}_${timestamp}.xlsx`;
+            // Sanitize filter values for filename
+            const sanitize = (str: string) => str.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_');
+            const branchPart = branchNameFilter ? `_${sanitize(branchNameFilter)}` : '';
+            const timePart = timeRangeFilter ? `_${sanitize(timeRangeFilter)}` : '';
+            const fileName = `${chartName}${branchPart}${timePart}.xlsx`;
             zip.file(fileName, blob);
 
             successCount++;
@@ -436,6 +533,65 @@ export const useHeaderActionsMenu = ({
   // Get user info for PDF metadata
   const user = useSelector((state: RootState) => state.user);
 
+  // Format applied filters for PDF export
+  const appliedFilters = useMemo(() => {
+    const formattedFilters: Record<string, string> = {};
+    
+    if (nativeFilters && dataMask) {
+      Object.entries(nativeFilters).forEach(([filterId, filter]) => {
+        // Skip dividers and check if it's a valid filter
+        if (!filter || !filter.name || filter.type !== NativeFilterType.NativeFilter) {
+          return;
+        }
+        
+        // Skip alarm filters (exclude filters with "alarm" in the name)
+        if (filter.name.toLowerCase().includes('alarm')) {
+          return;
+        }
+        
+        const filterDataMask = dataMask[filterId];
+        if (!filterDataMask) {
+          return;
+        }
+        
+        // Extract filter values from filterState
+        const filterState = filterDataMask.filterState;
+        if (!filterState || filterState.value === undefined || filterState.value === null) {
+          return;
+        }
+        
+        let displayValue = '';
+        
+        // Handle different types of filter values
+        if (Array.isArray(filterState.value)) {
+          if (filterState.value.length === 0) {
+            return; // Skip empty arrays
+          }
+          // Format array values
+          displayValue = filterState.value
+            .filter(val => val !== null && val !== undefined)
+            .join(', ');
+        } else if (typeof filterState.value === 'object') {
+          // Handle time range filters
+          if (filterState.value.value) {
+            displayValue = filterState.value.value;
+          } else {
+            displayValue = JSON.stringify(filterState.value);
+          }
+        } else {
+          // Handle simple values
+          displayValue = String(filterState.value);
+        }
+        
+        if (displayValue) {
+          formattedFilters[filter.name] = displayValue;
+        }
+      });
+    }
+    
+    return Object.keys(formattedFilters).length > 0 ? formattedFilters : undefined;
+  }, [nativeFilters, dataMask]);
+
   const downloadMenuItem = useDownloadMenuItems({
     pdfMenuItemTitle: t('Export to PDF'),
     imageMenuItemTitle: t('Download as Image'),
@@ -453,6 +609,7 @@ export const useHeaderActionsMenu = ({
     printedBy: user?.firstName && user?.lastName 
       ? `${user.firstName} ${user.lastName}` 
       : user?.username || 'System',
+    appliedFilters,
     // clientLogo: '/path/to/custom/client-logo.png', // Optional: Override client logo
   });
 

@@ -42,6 +42,7 @@ export interface UseDownloadMenuItemsProps {
   customPdfFields?: Record<string, string>;
   printedBy?: string;
   clientLogo?: string;
+  appliedFilters?: Record<string, string>;
 }
 
 export const useDownloadMenuItems = (
@@ -59,6 +60,7 @@ export const useDownloadMenuItems = (
     customPdfFields,
     printedBy,
     clientLogo,
+    appliedFilters,
   } = props;
 
   const { addDangerToast } = useToasts();
@@ -80,6 +82,7 @@ export const useDownloadMenuItems = (
           customFields: customPdfFields,
           printedBy,
           clientLogo,
+          appliedFilters,
         },
         chartIds,
       );
