@@ -107,15 +107,15 @@ const addPdfHeader = async (
   }
   
   // Title positioned on the right side
-  const titleX = margin + 130;
+  const titleX = margin + 60;
   const titleWidth = pageWidth - titleX - margin;
   
   // Document title - official documentation style
-  pdf.setFontSize(15);
+  pdf.setFontSize(12);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(0, 0, 0);
+  pdf.setTextColor(0, 74, 136);
   const titleLines = pdf.splitTextToSize(
-    metadata.dashboardTitle,
+    "CIB Command & Control Center - Powered by A-eye Tech",
     titleWidth,
   );
   
